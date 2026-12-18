@@ -204,28 +204,45 @@ jobs:
           set -euo pipefail
           title=${RELEASE_NAME:-$RELEASE_TAG}
 
-          git fetch origin "$SOURCE_SHA"
+          retry() {
+            local description=$1
+            shift
+            local attempt
+            for attempt in 1 2 3 4 5; do
+              if "$@"; then
+                return 0
+              fi
+              if (( attempt == 5)); then
+                echo "::error::$description failed after $attempt attempts"
+                return 1
+              fi
+              echo "$description failed (attempt $attempt/5); retrying..."
+              sleep "$((attempt * 5))"
+            done
+          }
+
+          retry "Fetch source commit" git fetch origin "$SOURCE_SHA"
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release delete "$RELEASE_TAG" --yes
+            retry "Delete existing release" gh release delete "$RELEASE_TAG" --yes
           fi
           git tag --force "$RELEASE_TAG" "$SOURCE_SHA"
-          git push origin "refs/tags/$RELEASE_TAG" --force
+          retry "Push release tag" git push origin "refs/tags/$RELEASE_TAG" --force
 
           if [[ "$IS_AUTOMATIC" == "true" ]]; then
-            gh release create "$RELEASE_TAG" \
+            retry "Create automatic release" gh release create "$RELEASE_TAG" \
               --verify-tag \
               --prerelease \
               --title "$title" \
               --notes "Latest automatic Spruce-compatible ARMHF and ARM64 XRoar libretro cores built from main commit $SOURCE_SHA. Source and license are available at this tag."
           else
-            gh release create "$RELEASE_TAG" \
+            retry "Create draft release" gh release create "$RELEASE_TAG" \
               --verify-tag \
               --draft \
               --title "$title" \
               --notes "Spruce-compatible ARMHF and ARM64 XRoar libretro cores built from commit $SOURCE_SHA. Source and license are available at this tag."
           fi
-          gh release upload "$RELEASE_TAG" librexroar_libretro.zip --clobber
-          assets=$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name')
+          retry "Upload release package" gh release upload "$RELEASE_TAG" librexroar_libretro.zip --clobber
+          assets=$(retry "Check release assets" gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name')
           if ! grep -Fxq librexroar_libretro.zip <<< "$assets"; then
             echo "::error::Release $RELEASE_TAG is missing librexroar_libretro.zip"
             exit 1
