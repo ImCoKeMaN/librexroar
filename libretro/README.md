@@ -51,9 +51,11 @@ unload and reattached after reset; an on-screen message reports the path or an
 error. If saving a patch fails, the temporary tape is retained for recovery.
 
 Starting the core without content boots XRoar into BASIC. The existing Machine,
-RAM Size, and CPU Type options apply; Auto uses XRoar's first working profile
-and searches firmware in the frontend system directory’s `xroar` subdirectory first, then the system directory. No default cartridge
-is attached during no-game startup.
+RAM Size, and CPU Type options apply. RAM Size exposes 128 KB, 512 KB, 1 MB,
+and 2 MB for CoCo 3 profiles, plus 512 KB and 2 MB expansions for supported
+Dragon and CoCo profiles. Auto uses XRoar's first working profile and searches
+firmware in the frontend system directory’s `xroar` subdirectory first, then
+the system directory. No default cartridge is attached during no-game startup.
 
 No-game startup can also use the BASIC ROM, Extended BASIC ROM, and 64K BASIC
 ROM aliases exposed in Core Options. These options select XRoar ROM-list

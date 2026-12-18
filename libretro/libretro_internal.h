@@ -23,6 +23,7 @@ bool libretro_options_update_visibility(void);
 const char *libretro_options_get(const char *key);
 const char *libretro_options_selected_machine(void);
 const char *libretro_options_ram_size(const char *machine);
+bool libretro_options_machine_supports_ram(const char *machine, unsigned ram_kb);
 const char *libretro_options_ram_org(void);
 const char *libretro_options_ram_init(void);
 const char *libretro_options_vdg_type(void);

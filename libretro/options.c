@@ -405,7 +405,9 @@ static const struct retro_core_option_value ram_size_option_values[] = {
 	{ "32 KB", NULL },
 	{ "64 KB", NULL },
 	{ "128 KB (CoCo 3)", NULL },
-	{ "512 KB (CoCo 3)", NULL },
+	{ "512 KB (CoCo 3 / Dragon / CoCo)", NULL },
+	{ "1 MB (CoCo 3)", NULL },
+	{ "2 MB (CoCo 3 / Dragon / CoCo)", NULL },
 	{ NULL, NULL },
 };
 static const struct retro_core_option_value ram_org_option_values[] = {
@@ -919,20 +921,26 @@ const char *libretro_options_selected_machine(void) {
 	return NULL;
 }
 
-static bool machine_supports_ram(const char *machine, unsigned ram_kb) {
+bool libretro_options_machine_supports_ram(const char *machine, unsigned ram_kb) {
 	if (!machine)
 		return false;
 	if (strcmp(machine, "mc10") == 0)
 		return ram_kb == 2 || ram_kb == 4 || ram_kb == 20;
 	if (strcmp(machine, "coco3") == 0 || strcmp(machine, "coco3p") == 0)
-		return ram_kb == 128 || ram_kb == 512;
+		return ram_kb == 128 || ram_kb == 512 ||
+		       ram_kb == 1024 || ram_kb == 2048;
 	if (strcmp(machine, "dragon64") == 0)
-		return ram_kb == 16 || ram_kb == 32 || ram_kb == 64;
-	if (strcmp(machine, "dragon32") == 0 || strcmp(machine, "coco") == 0 ||
-	    strcmp(machine, "cocous") == 0 || strcmp(machine, "coco2b") == 0 ||
-	    strcmp(machine, "coco2bus") == 0)
+		return ram_kb == 16 || ram_kb == 32 || ram_kb == 64 ||
+		       ram_kb == 512 || ram_kb == 2048;
+	if (strcmp(machine, "dragon32") == 0)
 		return ram_kb == 4 || ram_kb == 8 || ram_kb == 16 ||
-			ram_kb == 32 || ram_kb == 64;
+		       ram_kb == 32 || ram_kb == 64 ||
+		       ram_kb == 512 || ram_kb == 2048;
+	if (strcmp(machine, "coco") == 0 || strcmp(machine, "cocous") == 0 ||
+	    strcmp(machine, "coco2b") == 0 || strcmp(machine, "coco2bus") == 0)
+		return ram_kb == 4 || ram_kb == 8 || ram_kb == 16 ||
+		       ram_kb == 32 || ram_kb == 64 ||
+		       ram_kb == 512 || ram_kb == 2048;
 	return false;
 }
 
@@ -954,12 +962,14 @@ const char *libretro_options_ram_size(const char *machine) {
 		{ "32 KB", 32, "32" },
 		{ "64 KB", 64, "64" },
 		{ "128 KB (CoCo 3)", 128, "128" },
-		{ "512 KB (CoCo 3)", 512, "512" },
+		{ "512 KB (CoCo 3 / Dragon / CoCo)", 512, "512" },
+		{ "1 MB (CoCo 3)", 1024, "1024" },
+		{ "2 MB (CoCo 3 / Dragon / CoCo)", 2048, "2048" },
 	};
 	for (unsigned i = 0; i < sizeof(ram_sizes) / sizeof(ram_sizes[0]); ++i) {
 		if (strcmp(value, ram_sizes[i].option) != 0)
 			continue;
-		if (machine_supports_ram(machine, ram_sizes[i].ram_kb))
+		if (libretro_options_machine_supports_ram(machine, ram_sizes[i].ram_kb))
 			return ram_sizes[i].argument;
 		fprintf(stderr,
 			"[xroar-libretro] RAM size '%s' is not supported by machine '%s'; using the profile default.\n",

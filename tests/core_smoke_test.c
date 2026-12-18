@@ -8,6 +8,7 @@
 
 #include "libretro.h"
 #include "src/keyboard.h"
+#include "src/machine.h"
 #include "src/vo.h"
 #include "src/vo_render.h"
 #include "src/xroar.h"
@@ -42,6 +43,8 @@ static char smoke_system_directory[4096];
 static char smoke_d64_1_path[4096];
 static char smoke_d64_2_path[4096];
 static bool smoke_auto_machine = false;
+static const char *smoke_machine = "Dragon 64";
+static const char *smoke_ram_size = "Auto";
 static const char *smoke_dos_cart = "BASIC";
 static const char *smoke_osk_opacity;
 static const char *smoke_frameskip = "1";
@@ -153,9 +156,9 @@ static bool smoke_environment(unsigned command, void *data) {
 		else if (strcmp(variable->key, "xroar_frameskip") == 0)
 			variable->value = smoke_frameskip;
 		else if (strcmp(variable->key, "xroar_machine") == 0)
-			variable->value = smoke_auto_machine ? "Auto" : "Dragon 64";
+			variable->value = smoke_auto_machine ? "Auto" : smoke_machine;
 		else if (strcmp(variable->key, "xroar_ram_size") == 0)
-			variable->value = "Auto";
+			variable->value = smoke_ram_size;
 		else if (strcmp(variable->key, "xroar_cpu") == 0)
 			variable->value = "Auto";
 		else if (strcmp(variable->key, "xroar_bas_rom") == 0)
@@ -534,6 +537,43 @@ disk_smoke_complete:
 	smoke_tape_output = true;
 	if (!load_game(NULL)) {
 		fprintf(stderr, "retro_load_game(NULL) did not start no-game mode\n");
+		deinit();
+		dlclose(handle);
+		return 1;
+	}
+	struct xroar *ram_test_core = dlsym(handle, "xroar");
+	if (!ram_test_core || !ram_test_core->machine_config) {
+		fprintf(stderr, "machine configuration unavailable for RAM smoke test\n");
+		deinit();
+		dlclose(handle);
+		return 1;
+	}
+	smoke_machine = "CoCo 3 (NTSC)";
+	smoke_ram_size = "1 MB (CoCo 3)";
+	unload_game();
+	if (!load_game(NULL) ||
+	    !ram_test_core->machine_config ||
+	    ram_test_core->machine_config->ram != 1024) {
+		fprintf(stderr, "CoCo 3 1 MB RAM option did not configure 1024 KB\n");
+		deinit();
+		dlclose(handle);
+		return 1;
+	}
+	smoke_ram_size = "2 MB (CoCo 3 / Dragon / CoCo)";
+	unload_game();
+	if (!load_game(NULL) ||
+	    !ram_test_core->machine_config ||
+	    ram_test_core->machine_config->ram != 2048) {
+		fprintf(stderr, "CoCo 3 2 MB RAM option did not configure 2048 KB\n");
+		deinit();
+		dlclose(handle);
+		return 1;
+	}
+	smoke_machine = "Dragon 64";
+	smoke_ram_size = "Auto";
+	unload_game();
+	if (!load_game(NULL)) {
+		fprintf(stderr, "retro_load_game(NULL) did not restore Dragon 64 no-game mode\n");
 		deinit();
 		dlclose(handle);
 		return 1;

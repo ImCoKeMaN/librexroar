@@ -175,6 +175,16 @@ add_test(
 	NAME core_smoke_test
 	COMMAND libretro_core_smoke_test "${LIBRETRO_CORE}")
 
+add_executable(options_ram_test tests/options_ram_test.c libretro/options.c)
+target_include_directories(options_ram_test PRIVATE
+	"${CMAKE_CURRENT_SOURCE_DIR}/libretro"
+	"${XROAR_SOURCE_DIR}" "${XROAR_SOURCE_DIR}/src"
+	"${XROAR_SOURCE_DIR}/portalib" "${XROAR_BUILD_DIR}")
+target_compile_features(options_ram_test PRIVATE c_std_11)
+target_compile_options(options_ram_test PRIVATE -ffunction-sections -fdata-sections)
+target_link_options(options_ram_test PRIVATE -Wl,--gc-sections)
+add_test(NAME options_ram_test COMMAND options_ram_test)
+
 add_executable(disk_patch_test tests/disk_patch_test.c libretro/disk_patch.c)
 target_include_directories(disk_patch_test PRIVATE
 	"${CMAKE_CURRENT_SOURCE_DIR}/libretro")

@@ -51,7 +51,7 @@ Hidden options retain their saved values.
 | --- | --- | --- |
 | Machine | **Auto**, Dragon 32, Dragon 64, CoCo (PAL), CoCo (NTSC), CoCo 2B (PAL), CoCo 2B (NTSC), CoCo 3 (NTSC), CoCo 3 (PAL), MC-10 | Detect the machine from recognized ROM metadata; fallback selection uses available firmware. Reload content to apply |
 | Auto machine selection pop-ups | **Only on failure**, Off, Always | Notify only on fallback failure, always notify, or disable notifications. Reload content to apply |
-| RAM Size | **Auto**, 2 KB (MC-10), 4 KB, 8 KB, 16 KB, 20 KB (MC-10), 32 KB, 64 KB, 128 KB (CoCo 3), 512 KB (CoCo 3) | Use the machine profile default or override with a supported RAM size. Reload content to apply |
+| RAM Size | **Auto**, 2 KB (MC-10), 4 KB, 8 KB, 16 KB, 20 KB (MC-10), 32 KB, 64 KB, 128 KB (CoCo 3), 512 KB (CoCo 3 / Dragon / CoCo), 1 MB (CoCo 3), 2 MB (CoCo 3 / Dragon / CoCo) | Use the machine profile default or override with a supported RAM size. Reload content to apply |
 | RAM Organization | **Auto**, 4K x 1, 16K x 1, 16K x 4, 32K x 1, 64K x 1, 256K x 1 | Select a RAM chip organization; some choices only affect compatible machine configurations. Reload content to apply |
 | RAM Initialization | **Auto**, Pattern, Clear (all bits 0), Set (all bits 1), Random | Select the power-on RAM contents or preserve the machine profile default. Reload content to apply |
 | VDG / GIME Type | **Auto**, MC6847 (Dragon / CoCo / MC-10), MC6847T1 (Dragon / CoCo), GIME 1986 (CoCo 3), GIME 1987 (CoCo 3) | Select the video-chip revision. MC-10 always uses MC6847; the GIME choices apply only to CoCo 3. Reload content to apply |
