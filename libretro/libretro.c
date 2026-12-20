@@ -42,6 +42,8 @@ static char tape_output_path[4096];
 static char tape_base_path[4096];
 static char tape_mount_path[4096];
 static bool tape_patch_dirty;
+static char auto_run_command[32];
+static unsigned auto_run_delay_frames;
 
 static void configure_frameskip(void) {
 	int selected_frameskip = libretro_options_frameskip();
@@ -143,6 +145,8 @@ static bool tape_patch_save(void) {
 		return false;
 	}
 	tape_patch_dirty = false;
+	auto_run_command[0] = '\0';
+	auto_run_delay_frames = 0;
 	return true;
 }
 
@@ -664,11 +668,33 @@ bool retro_load_game(const struct retro_game_info *game) {
 		const char *mounted_path = libretro_disk_mounted_path();
 		if (mounted_path)
 			load_path = mounted_path;
-		else if (xroar_filetype_by_ext(game->path) == FILETYPE_CAS) {
+		if (xroar_filetype_by_ext(game->path) == FILETYPE_CAS) {
 			if (tape_prepare_content(game->path))
 				load_path = tape_mount_path;
 			else
 				tape_output_message("Could not apply tape patch; loading original tape without output.", true);
+		} else {
+			int selection = libretro_options_disk_auto_run_program();
+			if (selection >= 0) {
+				bool binary = selection >= 10;
+				unsigned file_index = selection == 0 || selection == 10 ?
+					0 : (unsigned)(binary ? selection - 10 : selection);
+				char program[sizeof(auto_run_command)];
+				char command[sizeof(auto_run_command) + 16];
+				bool found = libretro_disk_find_program(
+					load_path, binary, file_index, program, sizeof(program));
+				int length = found ?
+					snprintf(command, sizeof(command),
+						 binary ? "LOADM\"%s\":EXEC\n" :
+							  "RUN\"%s\"\n", program) :
+					snprintf(command, sizeof(command), "DIR\n");
+				if (length > 0 && (size_t)length < sizeof(command)) {
+					memcpy(auto_run_command, command, (size_t)length + 1);
+					auto_run_delay_frames = 300;
+				} else {
+					auto_run_command[0] = '\0';
+				}
+			}
 		}
 	}
 	char detected_machine[32];
@@ -696,6 +722,8 @@ bool retro_load_game(const struct retro_game_info *game) {
 		libretro_options_dos_cart(machine) : NULL;
 	if (!start_xroar(machine, no_game, load_path, dos_cart,
 			  no_game ? NULL : base_disk_path)) {
+		auto_run_command[0] = '\0';
+		auto_run_delay_frames = 0;
 		if (tape_mount_path[0])
 			unlink(tape_mount_path);
 		tape_mount_path[0] = '\0';
@@ -733,6 +761,11 @@ void retro_run(void) {
 				libretro_options_tape_pad_auto(), NULL);
 		ui_update_state(-1, ui_tag_tape_flag_rewrite,
 				libretro_options_tape_rewrite(), NULL);
+	}
+	if (auto_run_delay_frames > 0 && --auto_run_delay_frames == 0) {
+		if (!libretro_input_type_text(auto_run_command))
+			fprintf(stderr, "[xroar-libretro] Could not queue the disk BASIC auto-run command.\n");
+		auto_run_command[0] = '\0';
 	}
 	libretro_input_run();
 	unsigned frame_rate = libretro_video_frame_rate();

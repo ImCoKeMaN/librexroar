@@ -7,7 +7,7 @@
 
 #include "libretro_internal.h"
 
-#define CORE_BASE_OPTION_COUNT 41
+#define CORE_BASE_OPTION_COUNT 42
 #define CORE_OPTION_COUNT (CORE_BASE_OPTION_COUNT + LIBRETRO_INPUT_TARGET_COUNT + \
 			   LIBRETRO_ANALOG_STICK_COUNT)
 #define TUNING_VALUE_COUNT 21
@@ -189,6 +189,13 @@ static struct retro_core_option_v2_definition core_options_v2_definitions[] = {
 		.info = "Detect single-density 10-sector-per-track disk images when loading disk content. Reload content to apply.",
 		.category_key = "media",
 		.default_value = "On",
+	},
+	{
+		.key = "xroar_disk_auto_run_program",
+		.desc = "Auto-run disk program",
+		.info = "Auto runs only if exactly one matching program exists; numbered choices select a BASIC or BIN entry in directory order. If no selection matches, the core types DIR. Reload content to apply.",
+		.category_key = "media",
+		.default_value = "Off",
 	},
 	{
 		.key = "xroar_audio_channels",
@@ -540,6 +547,30 @@ static const struct retro_core_option_value disk_auto_sd_option_values[] = {
 	{ "Off", NULL },
 	{ NULL, NULL },
 };
+static const struct retro_core_option_value disk_auto_run_program_option_values[] = {
+	{ "Off", NULL },
+	{ "Auto BASIC (only if one)", NULL },
+	{ "BASIC File 1", NULL },
+	{ "BASIC File 2", NULL },
+	{ "BASIC File 3", NULL },
+	{ "BASIC File 4", NULL },
+	{ "BASIC File 5", NULL },
+	{ "BASIC File 6", NULL },
+	{ "BASIC File 7", NULL },
+	{ "BASIC File 8", NULL },
+	{ "BASIC File 9", NULL },
+	{ "Auto BIN (only if one)", NULL },
+	{ "BIN File 1", NULL },
+	{ "BIN File 2", NULL },
+	{ "BIN File 3", NULL },
+	{ "BIN File 4", NULL },
+	{ "BIN File 5", NULL },
+	{ "BIN File 6", NULL },
+	{ "BIN File 7", NULL },
+	{ "BIN File 8", NULL },
+	{ "BIN File 9", NULL },
+	{ NULL, NULL },
+};
 static const struct retro_core_option_value audio_channels_option_values[] = {
 	{ "Stereo", NULL },
 	{ "Mono", NULL },
@@ -737,6 +768,7 @@ static void initialize_core_options(void) {
 		disk_write_protect_option_values,
 		disk_auto_os9_option_values,
 		disk_auto_sd_option_values,
+		disk_auto_run_program_option_values,
 		audio_channels_option_values,
 		audio_latency_option_values,
 		osk_opacity_option_values,
@@ -1325,6 +1357,23 @@ bool libretro_options_disk_auto_os9(void) {
 
 bool libretro_options_disk_auto_sd(void) {
 	return on_off_option("xroar_disk_auto_sd", true);
+}
+
+int libretro_options_disk_auto_run_program(void) {
+	const char *value = libretro_options_get("xroar_disk_auto_run_program");
+	if (!value || strcmp(value, "Off") == 0)
+		return -1;
+	if (strcmp(value, "Auto BASIC (only if one)") == 0)
+		return 0;
+	if (strncmp(value, "BASIC File ", 11) == 0 &&
+	    value[11] >= '1' && value[11] <= '9' && value[12] == '\0')
+		return value[11] - '0';
+	if (strcmp(value, "Auto BIN (only if one)") == 0)
+		return 10;
+	if (strncmp(value, "BIN File ", 9) == 0 &&
+	    value[9] >= '1' && value[9] <= '9' && value[10] == '\0')
+		return 10 + value[9] - '0';
+	return -1;
 }
 
 unsigned libretro_options_audio_channels(void) {
