@@ -27,6 +27,12 @@ struct libretro_joystick_control {
 	bool button;
 };
 
+#define AUTO_TEXT_MAX 32
+static char auto_text[AUTO_TEXT_MAX];
+static size_t auto_text_length;
+static size_t auto_text_index;
+static bool auto_text_key_held;
+
 enum libretro_input_action_type {
 	LIBRETRO_INPUT_ACTION_DISABLED,
 	LIBRETRO_INPUT_ACTION_OSK_TOGGLE,
@@ -574,6 +580,7 @@ void libretro_input_read_options(void) {
 
 void libretro_input_release_all(void) {
 	struct keyboard_interface *keyboard = xroar.keyboard_interface;
+	libretro_input_clear_type_text();
 	if (!keyboard)
 		return;
 	for (unsigned i = 0; i < sizeof(keyboard_key_state) / sizeof(keyboard_key_state[0]); ++i) {
@@ -607,6 +614,20 @@ void libretro_input_release_all(void) {
 	onscreen_keyboard_ctrl_latched = false;
 	onscreen_keyboard_alt_latched = false;
 	onscreen_keyboard_shift_latched = false;
+}
+
+void libretro_input_clear_type_text(void) {
+	struct keyboard_interface *keyboard = xroar.keyboard_interface;
+	if (keyboard && auto_text_key_held) {
+		unsigned char character = (unsigned char)auto_text[auto_text_index];
+		if (character == '\n')
+			keyboard_release(keyboard, DSCAN_ENTER);
+		else
+			keyboard_unicode_release(keyboard, character);
+	}
+	auto_text_length = 0;
+	auto_text_index = 0;
+	auto_text_key_held = false;
 }
 
 static void update_mapped_keyboard_actions(bool enabled) {
@@ -1126,9 +1147,44 @@ struct joystick_module * const *libretro_input_joystick_modules(void) {
 void libretro_input_run(void) {
 	if (input_poll_cb)
 		input_poll_cb();
+	struct keyboard_interface *keyboard = xroar.keyboard_interface;
+	if (keyboard && auto_text_index < auto_text_length) {
+		unsigned char character = (unsigned char)auto_text[auto_text_index];
+		if (auto_text_key_held) {
+			if (character == '\n')
+				keyboard_release(keyboard, DSCAN_ENTER);
+			else
+				keyboard_unicode_release(keyboard, character);
+			auto_text_key_held = false;
+			auto_text_index++;
+		} else {
+			if (character == '\n')
+				keyboard_press(keyboard, DSCAN_ENTER);
+			else
+				keyboard_unicode_press(keyboard, character);
+			auto_text_key_held = true;
+		}
+	}
 	update_joypad_keys();
 	update_paddle_controls();
 	update_fast_forward();
+}
+
+bool libretro_input_type_text(const char *text) {
+	if (!text || auto_text_index < auto_text_length)
+		return false;
+	size_t length = strlen(text);
+	if (length == 0 || length >= sizeof(auto_text))
+		return false;
+	for (size_t i = 0; i < length; ++i)
+		if ((unsigned char)text[i] < 32 || (unsigned char)text[i] > 126)
+			if (text[i] != '\n')
+				return false;
+	memcpy(auto_text, text, length + 1);
+	auto_text_length = length;
+	auto_text_index = 0;
+	auto_text_key_held = false;
+	return true;
 }
 
 static uint8_t osk_glyph(char c, unsigned row) {

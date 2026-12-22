@@ -42,6 +42,14 @@ static char tape_output_path[4096];
 static char tape_base_path[4096];
 static char tape_mount_path[4096];
 static bool tape_patch_dirty;
+static char auto_run_command[32];
+static unsigned auto_run_delay_frames;
+
+void libretro_cancel_disk_auto_run(void) {
+	auto_run_command[0] = '\0';
+	auto_run_delay_frames = 0;
+	libretro_input_clear_type_text();
+}
 
 static void configure_frameskip(void) {
 	int selected_frameskip = libretro_options_frameskip();
@@ -428,6 +436,7 @@ void retro_init(void) {
 void retro_deinit(void) {
 	if (initialized) {
 		libretro_input_release_all();
+		libretro_cancel_disk_auto_run();
 		libretro_input_set_active(false);
 		libretro_disk_save_patches();
 		if (tape_patch_dirty && xroar.tape_interface)
@@ -452,6 +461,8 @@ void retro_deinit(void) {
 	tape_base_path[0] = '\0';
 	tape_mount_path[0] = '\0';
 	tape_patch_dirty = false;
+	auto_run_command[0] = '\0';
+	auto_run_delay_frames = 0;
 }
 
 unsigned retro_api_version(void) {
@@ -474,6 +485,7 @@ void retro_get_system_av_info(struct retro_system_av_info *info) {
 
 void retro_reset(void) {
 	if (initialized) {
+		libretro_cancel_disk_auto_run();
 		if (tape_output_path[0] && xroar.tape_interface)
 			tape_close_writing(xroar.tape_interface);
 		(void)tape_patch_save();
@@ -638,6 +650,7 @@ static bool start_xroar(const char *machine, bool no_game,
 }
 
 bool retro_load_game(const struct retro_game_info *game) {
+	libretro_cancel_disk_auto_run();
 	if (initialized)
 		retro_deinit();
 	bool no_game = !game || !game->path;
@@ -660,15 +673,41 @@ bool retro_load_game(const struct retro_game_info *game) {
 				     "%s", playlist_disk_path) < 0)
 				return false;
 		}
-		libretro_disk_prepare_content(base_disk_path);
-		const char *mounted_path = libretro_disk_mounted_path();
-		if (mounted_path)
-			load_path = mounted_path;
-		else if (xroar_filetype_by_ext(game->path) == FILETYPE_CAS) {
+		bool disk_content = libretro_disk_prepare_content(base_disk_path);
+		if (disk_content) {
+			const char *mounted_path = libretro_disk_mounted_path();
+			if (mounted_path)
+				load_path = mounted_path;
+		}
+		if (xroar_filetype_by_ext(game->path) == FILETYPE_CAS) {
 			if (tape_prepare_content(game->path))
 				load_path = tape_mount_path;
 			else
 				tape_output_message("Could not apply tape patch; loading original tape without output.", true);
+		} else if (disk_content &&
+			   (xroar_filetype_by_ext(base_disk_path) == FILETYPE_VDK ||
+			    xroar_filetype_by_ext(base_disk_path) == FILETYPE_JVC)) {
+			int selection = libretro_options_disk_auto_run_program();
+			if (selection >= 0) {
+				bool binary = selection >= 10;
+				unsigned file_index = selection == 0 || selection == 10 ?
+					0 : (unsigned)(binary ? selection - 10 : selection);
+				char program[sizeof(auto_run_command)];
+				char command[sizeof(auto_run_command) + 16];
+				bool found = libretro_disk_find_program(
+					load_path, binary, file_index, program, sizeof(program));
+				int length = found ?
+					snprintf(command, sizeof(command),
+						 binary ? "LOADM\"%s\":EXEC\n" :
+							  "RUN\"%s\"\n", program) :
+					snprintf(command, sizeof(command), "DIR\n");
+				if (length > 0 && (size_t)length < sizeof(command)) {
+					memcpy(auto_run_command, command, (size_t)length + 1);
+					auto_run_delay_frames = 300;
+				} else {
+					auto_run_command[0] = '\0';
+				}
+			}
 		}
 	}
 	char detected_machine[32];
@@ -696,6 +735,7 @@ bool retro_load_game(const struct retro_game_info *game) {
 		libretro_options_dos_cart(machine) : NULL;
 	if (!start_xroar(machine, no_game, load_path, dos_cart,
 			  no_game ? NULL : base_disk_path)) {
+		libretro_cancel_disk_auto_run();
 		if (tape_mount_path[0])
 			unlink(tape_mount_path);
 		tape_mount_path[0] = '\0';
@@ -733,6 +773,11 @@ void retro_run(void) {
 				libretro_options_tape_pad_auto(), NULL);
 		ui_update_state(-1, ui_tag_tape_flag_rewrite,
 				libretro_options_tape_rewrite(), NULL);
+	}
+	if (auto_run_delay_frames > 0 && --auto_run_delay_frames == 0) {
+		if (!libretro_input_type_text(auto_run_command))
+			fprintf(stderr, "[xroar-libretro] Could not queue the disk auto-run command.\n");
+		auto_run_command[0] = '\0';
 	}
 	libretro_input_run();
 	unsigned frame_rate = libretro_video_frame_rate();

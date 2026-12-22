@@ -85,6 +85,16 @@ Latency** defaults to Normal; Low and High select 4096- and 32768-frame
 libretro queues, respectively. The 44.1 kHz signed-16-bit format remains fixed.
 **Disk Write Protect** prevents the emulated controller from modifying mounted
 disk images.
+**Auto-run disk program** defaults to Off. On VDK/JVC RS-DOS disk images, Auto
+BASIC or Auto BIN runs only when exactly one matching `.BAS` or `.BIN` file is
+present. The corresponding File 1 through File 9 choices select by order among
+files of that type. The core types `RUN"NAME.BAS"` or
+`LOADM"NAME.BIN":EXEC` after a startup delay of about five to six seconds. If
+Auto finds zero or multiple files, or a numbered choice is missing, it types
+`DIR` so you can inspect the listing, then choose a numbered option and reload.
+The option does not infer a program name from the disk-image filename or
+provide a text field for entering a filename. Binary auto-run relies on the
+file's transfer address; binaries without one may not launch with `EXEC`.
 
 The adapter is split by responsibility: `libretro.c` owns the libretro
 lifecycle and content loading; `options.c`, `input.c`, `video.c`, `audio.c`,
