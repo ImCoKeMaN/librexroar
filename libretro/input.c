@@ -580,18 +580,9 @@ void libretro_input_read_options(void) {
 
 void libretro_input_release_all(void) {
 	struct keyboard_interface *keyboard = xroar.keyboard_interface;
+	libretro_input_clear_type_text();
 	if (!keyboard)
 		return;
-	if (auto_text_key_held) {
-		unsigned char character = (unsigned char)auto_text[auto_text_index];
-		if (character == '\n')
-			keyboard_release(keyboard, DSCAN_ENTER);
-		else
-			keyboard_unicode_release(keyboard, character);
-	}
-	auto_text_length = 0;
-	auto_text_index = 0;
-	auto_text_key_held = false;
 	for (unsigned i = 0; i < sizeof(keyboard_key_state) / sizeof(keyboard_key_state[0]); ++i) {
 		struct libretro_key_state *state = &keyboard_key_state[i];
 		if (state->type == LIBRETRO_KEY_SCANCODE)
@@ -623,6 +614,20 @@ void libretro_input_release_all(void) {
 	onscreen_keyboard_ctrl_latched = false;
 	onscreen_keyboard_alt_latched = false;
 	onscreen_keyboard_shift_latched = false;
+}
+
+void libretro_input_clear_type_text(void) {
+	struct keyboard_interface *keyboard = xroar.keyboard_interface;
+	if (keyboard && auto_text_key_held) {
+		unsigned char character = (unsigned char)auto_text[auto_text_index];
+		if (character == '\n')
+			keyboard_release(keyboard, DSCAN_ENTER);
+		else
+			keyboard_unicode_release(keyboard, character);
+	}
+	auto_text_length = 0;
+	auto_text_index = 0;
+	auto_text_key_held = false;
 }
 
 static void update_mapped_keyboard_actions(bool enabled) {

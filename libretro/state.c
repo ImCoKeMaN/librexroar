@@ -108,7 +108,9 @@ bool retro_unserialize(const void *data, size_t size) {
 		success = read_snapshot(path) == 0;
 	unlink(path);
 	free(path);
-	if (success)
+	if (success) {
+		libretro_cancel_disk_auto_run();
 		libretro_audio_clear();
+	}
 	return success;
 }
