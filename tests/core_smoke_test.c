@@ -448,6 +448,8 @@ int main(int argc, char **argv) {
 	void (*draw_overlay)(uint32_t *, unsigned, unsigned);
 	void (*read_input_options)(void);
 	void (*input_run)(void);
+	bool (*type_text)(const char *);
+	void (*clear_type_text)(void);
 	bool (*write_patch)(const char *, const char *, const char *);
 	bool (*apply_patch)(const char *, const char *, char *, size_t);
 	bool (*find_program)(const char *, bool, unsigned, char *, size_t);
@@ -478,6 +480,8 @@ int main(int argc, char **argv) {
 	REQUIRE_SYMBOL(handle, libretro_input_draw_overlay, draw_overlay);
 	REQUIRE_SYMBOL(handle, libretro_input_read_options, read_input_options);
 	REQUIRE_SYMBOL(handle, libretro_input_run, input_run);
+	REQUIRE_SYMBOL(handle, libretro_input_type_text, type_text);
+	REQUIRE_SYMBOL(handle, libretro_input_clear_type_text, clear_type_text);
 	REQUIRE_SYMBOL(handle, disk_patch_write, write_patch);
 	REQUIRE_SYMBOL(handle, disk_patch_apply, apply_patch);
 	REQUIRE_SYMBOL(handle, libretro_disk_find_program, find_program);
@@ -711,6 +715,20 @@ disk_smoke_complete:
 		return 1;
 	}
 	struct keyboard_interface *keyboard = core->keyboard_interface;
+	if (!type_text("L\n")) {
+		fprintf(stderr, "could not queue auto-run keyboard text\n");
+		return 1;
+	}
+	input_run();
+	if (!smoke_key_pressed(keyboard, DSCAN_L)) {
+		fprintf(stderr, "auto-run keyboard text did not press its first key\n");
+		return 1;
+	}
+	clear_type_text();
+	if (smoke_key_pressed(keyboard, DSCAN_L)) {
+		fprintf(stderr, "clearing auto-run keyboard text did not release its key\n");
+		return 1;
+	}
 	smoke_osk_tap(input_run, RETRO_DEVICE_ID_JOYPAD_SELECT);
 	smoke_osk_tap(input_run, RETRO_DEVICE_ID_JOYPAD_B);
 	smoke_osk_tap(input_run, RETRO_DEVICE_ID_JOYPAD_DOWN);
