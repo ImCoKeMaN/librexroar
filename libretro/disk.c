@@ -13,6 +13,11 @@
 #include "src/xroar.h"
 
 #define DISK_IMAGE_MAX 64
+#define RSDOS_DIRECTORY_TRACK 17
+#define RSDOS_DIRECTORY_FIRST_SECTOR 2
+#define RSDOS_DIRECTORY_SECTOR_COUNT 10
+#define RSDOS_DIRECTORY_ENTRY_SIZE 32
+#define RSDOS_DIRECTORY_ENTRIES_PER_SECTOR 8
 
 struct libretro_disk_image {
 	char *path;
@@ -451,6 +456,84 @@ void libretro_disk_content_loaded(const char *path) {
 
 const char *libretro_disk_mounted_path(void) {
 	return disk_mounted_path[0] ? disk_mounted_path : NULL;
+}
+
+bool libretro_disk_find_program(const char *path, bool binary,
+				unsigned file_index, char *name,
+				size_t name_size) {
+	if (!path || !name || name_size == 0)
+		return false;
+	struct vdisk *disk = vdisk_load(path);
+	if (!disk)
+		return false;
+	if (disk->filetype != FILETYPE_VDK && disk->filetype != FILETYPE_JVC) {
+		vdisk_unref(disk);
+		return false;
+	}
+	struct vdisk_ctx *ctx = vdisk_ctx_new(disk);
+	if (!ctx) {
+		vdisk_unref(disk);
+		return false;
+	}
+
+	uint8_t sector[256];
+	char candidate[13] = {0};
+	unsigned file_count = 0;
+	bool selected = false;
+	for (unsigned sector_id = RSDOS_DIRECTORY_FIRST_SECTOR;
+	     sector_id < RSDOS_DIRECTORY_FIRST_SECTOR +
+			     RSDOS_DIRECTORY_SECTOR_COUNT;
+	     ++sector_id) {
+		if (!vdisk_read_sector(ctx, RSDOS_DIRECTORY_TRACK, 0,
+				       sector_id, sizeof(sector), sector))
+			continue;
+		for (unsigned entry_index = 0;
+		     entry_index < RSDOS_DIRECTORY_ENTRIES_PER_SECTOR;
+		     ++entry_index) {
+			const uint8_t *entry =
+				sector + entry_index * RSDOS_DIRECTORY_ENTRY_SIZE;
+			if (entry[0] == 0 || entry[0] == 0xff ||
+			    entry[11] != (binary ? 2 : 0) ||
+			    (binary ? (entry[8] != 'B' || entry[9] != 'I' ||
+				       entry[10] != 'N') :
+				      (entry[8] != 'B' || entry[9] != 'A' ||
+				       entry[10] != 'S')))
+				continue;
+			char filename[13] = {0};
+			size_t length = 0;
+			for (unsigned i = 0; i < 8 && entry[i] != ' '; ++i) {
+				if (!((entry[i] >= 'A' && entry[i] <= 'Z') ||
+				      (entry[i] >= '0' && entry[i] <= '9') ||
+				      entry[i] == '_')) {
+					length = 0;
+					break;
+				}
+				filename[length++] = (char)entry[i];
+			}
+			if (length == 0)
+				continue;
+			const char *extension = binary ? ".BIN" : ".BAS";
+			memcpy(filename + length, extension, 5);
+			file_count++;
+			if (file_index == 0 && file_count == 1)
+				memcpy(candidate, filename, sizeof(candidate));
+			if (file_index > 0 && file_count == file_index) {
+				memcpy(candidate, filename, sizeof(candidate));
+				selected = true;
+				break;
+			}
+		}
+		if (selected)
+			break;
+	}
+	vdisk_ctx_free(ctx);
+	vdisk_unref(disk);
+	if ((file_index == 0 && file_count != 1) ||
+	    (file_index > 0 && !selected) ||
+	    strlen(candidate) + 1 > name_size)
+		return false;
+	memcpy(name, candidate, strlen(candidate) + 1);
+	return true;
 }
 
 void libretro_disk_save_patches(void) {

@@ -43,6 +43,7 @@ bool libretro_options_disk_write_back(void);
 bool libretro_options_disk_write_protect(void);
 bool libretro_options_disk_auto_os9(void);
 bool libretro_options_disk_auto_sd(void);
+int libretro_options_disk_auto_run_program(void);
 unsigned libretro_options_audio_channels(void);
 unsigned libretro_options_audio_latency_frames(void);
 bool libretro_options_suppress_break_on_escape(void);
@@ -64,6 +65,7 @@ void libretro_input_read_options(void);
 const struct retro_core_option_value *libretro_input_action_values(void);
 void libretro_input_release_all(void);
 void libretro_input_run(void);
+bool libretro_input_type_text(const char *text);
 void libretro_input_draw_overlay(uint32_t *frame, unsigned width, unsigned height);
 struct joystick_module * const *libretro_input_joystick_modules(void);
 
@@ -96,6 +98,9 @@ bool libretro_disk_prepare_content(const char *path);
 void libretro_disk_content_loaded(const char *path);
 void libretro_disk_apply_options(void);
 const char *libretro_disk_mounted_path(void);
+bool libretro_disk_find_program(const char *path, bool binary,
+				unsigned file_index, char *name,
+				size_t name_size);
 void libretro_disk_save_patches(void);
 
 #endif
