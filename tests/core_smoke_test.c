@@ -63,6 +63,7 @@ static bool smoke_toggle_osk;
 static unsigned smoke_joypad_buttons;
 static bool smoke_tape_output;
 static bool smoke_tape_output_attached;
+static char smoke_auto_run_disk_path[4096];
 static char smoke_tape_output_path[4096];
 static char smoke_tape_base_path[4096];
 static char smoke_tape_changed_path[4096];
@@ -74,6 +75,8 @@ static void smoke_cleanup(void) {
 	if (smoke_tape_base_path[0]) unlink(smoke_tape_base_path);
 	if (smoke_tape_changed_path[0]) unlink(smoke_tape_changed_path);
 	if (smoke_tape_patch_path[0]) unlink(smoke_tape_patch_path);
+	if (smoke_auto_run_disk_path[0])
+		unlink(smoke_auto_run_disk_path);
 	if (smoke_d64_1_path[0]) {
 		unlink(smoke_d64_1_path);
 		smoke_d64_1_path[0] = '\0';
@@ -297,6 +300,59 @@ static bool smoke_check_osk_cache(void (*draw)(uint32_t *, unsigned, unsigned),
 	return correct;
 }
 
+static bool smoke_create_auto_run_disk(void) {
+	char base_path[] = "/tmp/librexroar-auto-run-XXXXXX";
+	int fd = mkstemp(base_path);
+	if (fd < 0)
+		return false;
+	close(fd);
+	int written = snprintf(smoke_auto_run_disk_path,
+			       sizeof(smoke_auto_run_disk_path),
+			       "%s.dsk", base_path);
+	if (written < 0 || (size_t)written >= sizeof(smoke_auto_run_disk_path) ||
+	    rename(base_path, smoke_auto_run_disk_path) != 0) {
+		unlink(base_path);
+		smoke_auto_run_disk_path[0] = '\0';
+		return false;
+	}
+
+	const size_t image_size = 35 * 18 * 256;
+	uint8_t *image = calloc(1, image_size);
+	if (!image)
+		return false;
+	#define SECTOR_OFFSET(sector) \
+		((17 * 18 + (sector) - 1) * 256)
+	#define ENTRY(sector, index) \
+		(image + SECTOR_OFFSET(sector) + (index) * 32)
+	memcpy(ENTRY(2, 0), "GRANULE ", 8);
+	memcpy(ENTRY(2, 0) + 8, "BIN", 3);
+	ENTRY(2, 0)[11] = 2;
+	memcpy(ENTRY(3, 0), "RUN ME  ", 8);
+	memcpy(ENTRY(3, 0) + 8, "BAS", 3);
+	ENTRY(3, 0)[11] = 0;
+	memcpy(ENTRY(3, 1), "A-B     ", 8);
+	memcpy(ENTRY(3, 1) + 8, "BAS", 3);
+	ENTRY(3, 1)[11] = 0;
+	memcpy(ENTRY(3, 2), "copynote", 8);
+	memcpy(ENTRY(3, 2) + 8, "BAS", 3);
+	ENTRY(3, 2)[11] = 0;
+	memcpy(ENTRY(3, 3), "PANIC B ", 8);
+	memcpy(ENTRY(3, 3) + 8, "BIN", 3);
+	ENTRY(3, 3)[11] = 2;
+	#undef ENTRY
+	#undef SECTOR_OFFSET
+
+	FILE *disk = fopen(smoke_auto_run_disk_path, "wb");
+	bool success = false;
+	if (disk) {
+		success = fwrite(image, 1, image_size, disk) == image_size;
+		if (fclose(disk) != 0)
+			success = false;
+	}
+	free(image);
+	return success;
+}
+
 int main(int argc, char **argv) {
 	if (argc != 2) {
 		fprintf(stderr, "usage: %s /path/to/librexroar_libretro.so\n", argv[0]);
@@ -354,6 +410,10 @@ int main(int argc, char **argv) {
 		fprintf(stderr, "could not create smoke Dragon 64 firmware\n");
 		return 1;
 	}
+	if (!smoke_create_auto_run_disk()) {
+		fprintf(stderr, "could not create auto-run disk fixture\n");
+		return 1;
+	}
 
 	dlerror();
 	void *handle = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
@@ -390,6 +450,7 @@ int main(int argc, char **argv) {
 	void (*input_run)(void);
 	bool (*write_patch)(const char *, const char *, const char *);
 	bool (*apply_patch)(const char *, const char *, char *, size_t);
+	bool (*find_program)(const char *, bool, unsigned, char *, size_t);
 
 	REQUIRE_SYMBOL(handle, retro_set_environment, set_environment);
 	REQUIRE_SYMBOL(handle, retro_set_video_refresh, set_video_refresh);
@@ -419,6 +480,22 @@ int main(int argc, char **argv) {
 	REQUIRE_SYMBOL(handle, libretro_input_run, input_run);
 	REQUIRE_SYMBOL(handle, disk_patch_write, write_patch);
 	REQUIRE_SYMBOL(handle, disk_patch_apply, apply_patch);
+	REQUIRE_SYMBOL(handle, libretro_disk_find_program, find_program);
+
+	char program[13];
+	if (find_program(smoke_auto_run_disk_path, false, 0, program, sizeof(program)) ||
+	    !find_program(smoke_auto_run_disk_path, false, 1, program, sizeof(program)) ||
+	    strcmp(program, "RUN ME.BAS") != 0 ||
+	    !find_program(smoke_auto_run_disk_path, false, 2, program, sizeof(program)) ||
+	    strcmp(program, "A-B.BAS") != 0 ||
+	    !find_program(smoke_auto_run_disk_path, false, 3, program, sizeof(program)) ||
+	    strcmp(program, "copynote.BAS") != 0 ||
+	    !find_program(smoke_auto_run_disk_path, true, 0, program, sizeof(program)) ||
+	    strcmp(program, "PANIC B.BIN") != 0) {
+		fprintf(stderr, "RS-DOS auto-run directory parsing failed\n");
+		dlclose(handle);
+		return 1;
+	}
 
 	set_environment(smoke_environment);
 	if (!smoke_visibility_callback || !smoke_visibility_callback()) {

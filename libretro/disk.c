@@ -14,8 +14,8 @@
 
 #define DISK_IMAGE_MAX 64
 #define RSDOS_DIRECTORY_TRACK 17
-#define RSDOS_DIRECTORY_FIRST_SECTOR 2
-#define RSDOS_DIRECTORY_SECTOR_COUNT 10
+#define RSDOS_DIRECTORY_FIRST_SECTOR 3
+#define RSDOS_DIRECTORY_SECTOR_COUNT 9
 #define RSDOS_DIRECTORY_ENTRY_SIZE 32
 #define RSDOS_DIRECTORY_ENTRIES_PER_SECTOR 8
 
@@ -500,18 +500,21 @@ bool libretro_disk_find_program(const char *path, bool binary,
 				       entry[10] != 'S')))
 				continue;
 			char filename[13] = {0};
-			size_t length = 0;
-			for (unsigned i = 0; i < 8 && entry[i] != ' '; ++i) {
-				if (!((entry[i] >= 'A' && entry[i] <= 'Z') ||
-				      (entry[i] >= '0' && entry[i] <= '9') ||
-				      entry[i] == '_')) {
-					length = 0;
+			size_t length = 8;
+			while (length > 0 && entry[length - 1] == ' ')
+				length--;
+			bool valid = length > 0;
+			for (size_t i = 0; i < length; ++i) {
+				if (entry[i] < 32 || entry[i] > 126 ||
+				    entry[i] == '"' || entry[i] == '*' ||
+				    entry[i] == '?') {
+					valid = false;
 					break;
 				}
-				filename[length++] = (char)entry[i];
 			}
-			if (length == 0)
+			if (!valid)
 				continue;
+			memcpy(filename, entry, length);
 			const char *extension = binary ? ".BIN" : ".BAS";
 			memcpy(filename + length, extension, 5);
 			file_count++;
