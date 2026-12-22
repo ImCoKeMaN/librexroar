@@ -264,6 +264,17 @@ static bool smoke_key_pressed(struct keyboard_interface *keyboard, unsigned key)
 	return (keyboard->keyboard_column[point.col] & (1u << point.row)) == 0;
 }
 
+static void smoke_release_virtual_key(void (*input_run)(void),
+				      struct keyboard_interface *keyboard,
+				      unsigned key, unsigned modifier) {
+	for (unsigned i = 0; i < 4; ++i) {
+		input_run();
+		if (!smoke_key_pressed(keyboard, key) &&
+		    !smoke_key_pressed(keyboard, modifier))
+			return;
+	}
+}
+
 static bool smoke_check_osk_cache(void (*draw)(uint32_t *, unsigned, unsigned),
 				  void (*read_options)(void), unsigned width, unsigned height) {
 	size_t count = (size_t)width * height;
@@ -715,7 +726,7 @@ disk_smoke_complete:
 		return 1;
 	}
 	struct keyboard_interface *keyboard = core->keyboard_interface;
-	if (!type_text("L\n")) {
+	if (!type_text("LR\n")) {
 		fprintf(stderr, "could not queue auto-run keyboard text\n");
 		return 1;
 	}
@@ -724,8 +735,22 @@ disk_smoke_complete:
 		fprintf(stderr, "auto-run keyboard text did not press its first key\n");
 		return 1;
 	}
+	input_run();
+	if (!smoke_key_pressed(keyboard, DSCAN_L)) {
+		fprintf(stderr, "auto-run keyboard pulse was shorter than two frames\n");
+		return 1;
+	}
+	input_run();
+	input_run();
+	input_run();
+	if (smoke_key_pressed(keyboard, DSCAN_L) ||
+	    !smoke_key_pressed(keyboard, DSCAN_R)) {
+		fprintf(stderr, "auto-run keyboard text did not advance with a release gap\n");
+		return 1;
+	}
 	clear_type_text();
-	if (smoke_key_pressed(keyboard, DSCAN_L)) {
+	if (smoke_key_pressed(keyboard, DSCAN_L) ||
+	    smoke_key_pressed(keyboard, DSCAN_R)) {
 		fprintf(stderr, "clearing auto-run keyboard text did not release its key\n");
 		return 1;
 	}
@@ -740,6 +765,12 @@ disk_smoke_complete:
 	}
 	smoke_joypad_buttons = 0;
 	input_run();
+	if (!smoke_key_pressed(keyboard, DSCAN_1) ||
+	    !smoke_key_pressed(keyboard, DSCAN_SHIFT)) {
+		fprintf(stderr, "OSK symbol did not remain held for a stable pulse\n");
+		return 1;
+	}
+	smoke_release_virtual_key(input_run, keyboard, DSCAN_1, DSCAN_SHIFT);
 	if (smoke_key_pressed(keyboard, DSCAN_1) || smoke_key_pressed(keyboard, DSCAN_SHIFT)) {
 		fprintf(stderr, "OSK symbol chord did not release: key=%d shift=%d\n",
 			smoke_key_pressed(keyboard, DSCAN_1), smoke_key_pressed(keyboard, DSCAN_SHIFT));
@@ -757,6 +788,7 @@ disk_smoke_complete:
 	}
 	smoke_joypad_buttons = 0;
 	input_run();
+	smoke_release_virtual_key(input_run, keyboard, DSCAN_1, DSCAN_SHIFT);
 	if (smoke_key_pressed(keyboard, DSCAN_1) || smoke_key_pressed(keyboard, DSCAN_SHIFT)) {
 		fprintf(stderr, "OSK sticky Shift did not release\n");
 		return 1;

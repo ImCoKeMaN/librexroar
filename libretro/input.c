@@ -28,10 +28,13 @@ struct libretro_joystick_control {
 };
 
 #define AUTO_TEXT_MAX 32
+/* BASIC keyboard scans can miss one-frame matrix pulses. */
+#define VIRTUAL_KEY_HOLD_FRAMES 3
 static char auto_text[AUTO_TEXT_MAX];
 static size_t auto_text_length;
 static size_t auto_text_index;
 static bool auto_text_key_held;
+static unsigned auto_text_key_hold_frames;
 
 enum libretro_input_action_type {
 	LIBRETRO_INPUT_ACTION_DISABLED,
@@ -171,6 +174,7 @@ static bool onscreen_keyboard_alt_held;
 static unsigned onscreen_keyboard_modifier_tap[3];
 static unsigned onscreen_keyboard_frame;
 static bool onscreen_keyboard_key_held;
+static unsigned onscreen_keyboard_key_hold_frames;
 static bool onscreen_keyboard_suppress_joystick;
 static unsigned onscreen_keyboard_row;
 static unsigned onscreen_keyboard_column;
@@ -598,6 +602,7 @@ void libretro_input_release_all(void) {
 		else
 			keyboard_release(keyboard, (int)onscreen_keyboard_held_key);
 		onscreen_keyboard_key_held = false;
+		onscreen_keyboard_key_hold_frames = 0;
 	}
 	if (onscreen_keyboard_shift_held) {
 		keyboard_release(keyboard, DSCAN_SHIFT);
@@ -628,6 +633,7 @@ void libretro_input_clear_type_text(void) {
 	auto_text_length = 0;
 	auto_text_index = 0;
 	auto_text_key_held = false;
+	auto_text_key_hold_frames = 0;
 }
 
 static void update_mapped_keyboard_actions(bool enabled) {
@@ -755,23 +761,25 @@ static void update_joypad_keys(void) {
 		return;
 	onscreen_keyboard_suppress_joystick = false;
 	if (onscreen_keyboard_key_held) {
-		if (onscreen_keyboard_held_unicode)
-			keyboard_unicode_release(keyboard, onscreen_keyboard_held_key);
-		else
-			keyboard_release(keyboard, (int)onscreen_keyboard_held_key);
-		onscreen_keyboard_key_held = false;
-	}
-	if (onscreen_keyboard_shift_held) {
-		keyboard_release(keyboard, DSCAN_SHIFT);
-		onscreen_keyboard_shift_held = false;
-	}
-	if (onscreen_keyboard_ctrl_held) {
-		keyboard_release(keyboard, DSCAN_CTRL);
-		onscreen_keyboard_ctrl_held = false;
-	}
-	if (onscreen_keyboard_alt_held) {
-		keyboard_release(keyboard, DSCAN_ALT);
-		onscreen_keyboard_alt_held = false;
+		if (--onscreen_keyboard_key_hold_frames == 0) {
+			if (onscreen_keyboard_held_unicode)
+				keyboard_unicode_release(keyboard, onscreen_keyboard_held_key);
+			else
+				keyboard_release(keyboard, (int)onscreen_keyboard_held_key);
+			onscreen_keyboard_key_held = false;
+			if (onscreen_keyboard_shift_held) {
+				keyboard_release(keyboard, DSCAN_SHIFT);
+				onscreen_keyboard_shift_held = false;
+			}
+			if (onscreen_keyboard_ctrl_held) {
+				keyboard_release(keyboard, DSCAN_CTRL);
+				onscreen_keyboard_ctrl_held = false;
+			}
+			if (onscreen_keyboard_alt_held) {
+				keyboard_release(keyboard, DSCAN_ALT);
+				onscreen_keyboard_alt_held = false;
+			}
+		}
 	}
 	bool toggle_pressed = false;
 	for (unsigned i = 0; i < LIBRETRO_INPUT_TARGET_COUNT; ++i) {
@@ -827,7 +835,8 @@ static void update_joypad_keys(void) {
 		}
 		onscreen_keyboard_nav_previous = nav;
 		bool a_pressed = joypad_target_pressed[RETRO_DEVICE_ID_JOYPAD_A];
-		if (a_pressed && !onscreen_keyboard_a_was_pressed) {
+		if (a_pressed && !onscreen_keyboard_a_was_pressed &&
+		    !onscreen_keyboard_key_held) {
 			const struct libretro_osk_key *key = onscreen_keyboard_key_at(
 				onscreen_keyboard_row, onscreen_keyboard_column);
 			if ((!key->unicode && key->value == DSCAN_INVALID) ||
@@ -852,6 +861,8 @@ static void update_joypad_keys(void) {
 					onscreen_keyboard_held_key = key->value;
 					onscreen_keyboard_held_unicode = false;
 					onscreen_keyboard_key_held = true;
+					onscreen_keyboard_key_hold_frames =
+						VIRTUAL_KEY_HOLD_FRAMES;
 					onscreen_keyboard_modifier_tap[modifier] = 0;
 				} else {
 					*latched = !*latched;
@@ -891,6 +902,8 @@ static void update_joypad_keys(void) {
 				onscreen_keyboard_held_key = value;
 				onscreen_keyboard_held_unicode = unicode;
 				onscreen_keyboard_key_held = true;
+				onscreen_keyboard_key_hold_frames =
+					VIRTUAL_KEY_HOLD_FRAMES;
 			}
 		}
 		onscreen_keyboard_a_was_pressed = a_pressed;
@@ -1151,18 +1164,21 @@ void libretro_input_run(void) {
 	if (keyboard && auto_text_index < auto_text_length) {
 		unsigned char character = (unsigned char)auto_text[auto_text_index];
 		if (auto_text_key_held) {
-			if (character == '\n')
-				keyboard_release(keyboard, DSCAN_ENTER);
-			else
-				keyboard_unicode_release(keyboard, character);
-			auto_text_key_held = false;
-			auto_text_index++;
+			if (--auto_text_key_hold_frames == 0) {
+				if (character == '\n')
+					keyboard_release(keyboard, DSCAN_ENTER);
+				else
+					keyboard_unicode_release(keyboard, character);
+				auto_text_key_held = false;
+				auto_text_index++;
+			}
 		} else {
 			if (character == '\n')
 				keyboard_press(keyboard, DSCAN_ENTER);
 			else
 				keyboard_unicode_press(keyboard, character);
 			auto_text_key_held = true;
+			auto_text_key_hold_frames = VIRTUAL_KEY_HOLD_FRAMES;
 		}
 	}
 	update_joypad_keys();
@@ -1184,6 +1200,7 @@ bool libretro_input_type_text(const char *text) {
 	auto_text_length = length;
 	auto_text_index = 0;
 	auto_text_key_held = false;
+	auto_text_key_hold_frames = 0;
 	return true;
 }
 
