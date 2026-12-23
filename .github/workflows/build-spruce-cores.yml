@@ -2,7 +2,6 @@ name: Build Spruce-compatible cores
 
 on:
   push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -34,7 +33,6 @@ jobs:
       - name: Check out source and XRoar
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'pull_request' && github.sha || 'main' }}
           submodules: false
 
       - name: Record source commit
@@ -186,10 +184,9 @@ jobs:
       SOURCE_SHA: ${{ needs.build.outputs.source_sha }}
       IS_AUTOMATIC: ${{ github.event_name == 'push' }}
     steps:
-      - name: Check out main branch
+      - name: Check out branch
         uses: actions/checkout@v4
         with:
-          ref: main
           fetch-depth: 0
 
       - name: Download built package
